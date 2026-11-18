@@ -6,7 +6,7 @@
 <title>Happy Fish Purchasing</title>
 <script>
 /* Safety net (old-style JavaScript so it runs on any phone): shows what went wrong instead of loading forever. */
-var HF_VERSION='24';
+var HF_VERSION='25';
 var HF_STEP='starting';
 var HF_ERRORS=[];
 window.onerror=function(m,src,line){HF_ERRORS.push(String(m)+(line?' (line '+line+')':''));};
@@ -231,7 +231,9 @@ const STATUS = {
 };
 const OPEN = ['new','waiting approval','approved'];
 const DONE = ['purchased','received'];
-function hfPill(r){const s=STATUS[r.status]||['',r.status];return `<span class="pill ${s[0]}">${hfEsc(s[1])}</span>`}
+/** Shared task where every item I'm buying is bought, but a colleague still has items to buy. Done for me, still pending for them. */
+function hfMyDone(r){if(r.status!=='approved'||!S.data||!S.data.team||r.hold)return false;const m=(r.items||[]).filter(x=>x.mine&&!x.no&&!x.held&&!x.branch);return m.length>0&&m.every(x=>x.done)}
+function hfPill(r){if(hfMyDone(r))return '<span class="pill purchased">✅ Your part done</span>';const s=STATUS[r.status]||['',r.status];return `<span class="pill ${s[0]}">${hfEsc(s[1])}</span>`}
 
 function hfRender(){
   try{ render_(); }
@@ -258,7 +260,7 @@ function render_(){
   if(tabs.indexOf(S.tab)<0) S.tab = P ? 'tobuy' : 'new';
   let nav;
   if(P){
-    const buyCount = rsAll.filter(r=>!r.hold&&!r.heldOnly&&(r.can.approve||r.can.purchased||(d.me.lead&&r.status==='approved'&&!r.assignee))).length;
+    const buyCount = rsAll.filter(r=>!r.hold&&!r.heldOnly&&!hfMyDone(r)&&(r.can.approve||r.can.purchased||(d.me.lead&&r.status==='approved'&&!r.assignee))).length;
     const heldCount = rsAll.filter(r=>r.hold||r.heldOnly).length;
     nav = `<nav class="tabs" role="tablist">
     <button type="button" role="tab" data-tab="tobuy" class="${S.tab==='tobuy'?'on':''}"><span class="ti">🛒</span>To buy${buyCount?`<span class="badge">${buyCount}</span>`:''}</button>
@@ -440,7 +442,7 @@ function mineView(){
 function hfTabOf(r){
   if(!S.data.me.purchaser) return r.mine?'mine':'todo';
   if(r.hold||r.heldOnly) return 'held';
-  return OPEN.includes(r.status)?'tobuy':'bought';
+  return OPEN.includes(r.status)&&!hfMyDone(r)?'tobuy':'bought';
 }
 function buyView(){
   const d=S.data, me=d.me, rs=(d.requests||[]).filter(r=>!r.hold&&!r.heldOnly&&OPEN.includes(r.status));
@@ -449,12 +451,12 @@ function buyView(){
   if(lead) h+=hfSection('🆕 Waiting for your approval',rs.filter(r=>r.status==='new').sort(byPrio));
   if(d.team){
     if(lead) h+=hfSection('👉 Approved, choose who buys',rs.filter(r=>r.status==='approved'&&!r.assignee).sort(byPrio));
-    h+=hfSection('🛒 To buy: mine',rs.filter(r=>r.status==='approved'&&r.assignedToMe).sort(byPrio));
+    h+=hfSection('🛒 To buy: mine',rs.filter(r=>r.status==='approved'&&r.assignedToMe&&!hfMyDone(r)).sort(byPrio));
     (d.purchasers||[]).filter(n=>n!==me.name).forEach(n=>{
-      const theirs=rs.filter(r=>r.status==='approved'&&(r.assignees||[]).includes(n)).sort(byPrio);
+      const theirs=rs.filter(r=>{if(r.status!=='approved'||!(r.assignees||[]).includes(n))return false;const t=(r.items||[]).filter(x=>x.buyer===n&&!x.no&&!x.held&&!x.branch);return !t.length||t.some(x=>!x.done)}).sort(byPrio);
       if(!theirs.length) return;
       // Shared tasks (some items mine, some theirs) are listed in full under "mine"; here they get a short card that jumps there.
-      h+=`<div class="sec" style="--sc:var(--c-wait)">👤 ${hfEsc(n)} is buying<span class="n">${theirs.length}</span></div>`+theirs.map(r=>r.assignedToMe?hfSharedCard(r,n):reqCard(r)).join('');
+      h+=`<div class="sec" style="--sc:var(--c-wait)">👤 ${hfEsc(n)} is buying<span class="n">${theirs.length}</span></div>`+theirs.map(r=>r.assignedToMe&&!hfMyDone(r)?hfSharedCard(r,n):reqCard(r)).join('');
     });
   } else h+=hfSection('🛒 Approved, to buy',rs.filter(r=>r.status==='approved').sort(byPrio));
   if(lead) h+=hfSection('⏳ Older requests with approvers',rs.filter(r=>r.status==='waiting approval').sort(byPrio));
@@ -474,10 +476,11 @@ function heldView(){
 function boughtView(){
   const rs=(S.data.requests||[]).filter(r=>DONE.includes(r.status)).sort((a,b)=>(b.purchasedKey||'').localeCompare(a.purchasedKey||''));
   const br=hfSection('🏫 Passed to the branch',(S.data.requests||[]).filter(r=>r.status==='branch buys').slice(0,20));
-  if(!rs.length) return `<div class="empty">Nothing purchased in the last 45 days.</div>`+br+refreshBtn();
+  const part=hfSection('✅ Your part done · colleague still buying',(S.data.requests||[]).filter(hfMyDone).sort(byPrio),'--c-purchased');
+  if(!rs.length) return part+`<div class="empty">Nothing purchased in the last 45 days.</div>`+br+refreshBtn();
   const wk=new Date(Date.now()-6*864e5), wkKey=wk.getFullYear()+'-'+String(wk.getMonth()+1).padStart(2,'0')+'-'+String(wk.getDate()).padStart(2,'0');
   const today=hfToday();
-  return hfSection('Today',rs.filter(r=>(r.purchasedKey||'').slice(0,10)===today),'--c-purchased')
+  return part+hfSection('Today',rs.filter(r=>(r.purchasedKey||'').slice(0,10)===today),'--c-purchased')
     +hfSection('This week',rs.filter(r=>{const k=(r.purchasedKey||'').slice(0,10);return k<today&&k>=wkKey}),'--c-purchased')
     +hfSection('Earlier',rs.filter(r=>(r.purchasedKey||'').slice(0,10)<wkKey),'--c-purchased')+br+refreshBtn();
 }

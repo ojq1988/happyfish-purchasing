@@ -6,7 +6,7 @@
 <title>Happy Fish Purchasing</title>
 <script>
 /* Safety net (old-style JavaScript so it runs on any phone): shows what went wrong instead of loading forever. */
-var HF_VERSION='23';
+var HF_VERSION='24';
 var HF_STEP='starting';
 var HF_ERRORS=[];
 window.onerror=function(m,src,line){HF_ERRORS.push(String(m)+(line?' (line '+line+')':''));};
@@ -120,6 +120,7 @@ textarea.i{min-height:76px;resize:vertical}
 .holdbox{background:#fdf0d5;color:#5c3d06;border:1px dashed #d9a441;border-radius:12px;padding:10px 12px;font-size:14.5px}
 .holdbox .meta{color:#8a5a0b;font-size:12.5px;margin-top:2px}
 .btn.hold{background:#fdf0d5;color:#8a5a0b}
+.req.shared{cursor:pointer;border-style:dashed}
 .iundo{flex:none;border:1px solid var(--line,#d9e2e7);background:var(--card);color:var(--muted);border-radius:999px;font-size:12px;font-weight:650;padding:4px 9px;margin-left:6px;cursor:pointer}
 .btn.branch{background:color-mix(in srgb,var(--c-branch) 13%,var(--card));color:var(--c-branch)}
 .tag.msg{background:#e5484d;color:#fff;animation:hfpulse 1.6s ease-in-out 3}
@@ -450,11 +451,21 @@ function buyView(){
     if(lead) h+=hfSection('👉 Approved, choose who buys',rs.filter(r=>r.status==='approved'&&!r.assignee).sort(byPrio));
     h+=hfSection('🛒 To buy: mine',rs.filter(r=>r.status==='approved'&&r.assignedToMe).sort(byPrio));
     (d.purchasers||[]).filter(n=>n!==me.name).forEach(n=>{
-      h+=hfSection('👤 '+n+' is buying',rs.filter(r=>r.status==='approved'&&(r.assignees||[]).includes(n)&&!r.assignedToMe).sort(byPrio),'--c-wait');
+      const theirs=rs.filter(r=>r.status==='approved'&&(r.assignees||[]).includes(n)).sort(byPrio);
+      if(!theirs.length) return;
+      // Shared tasks (some items mine, some theirs) are listed in full under "mine"; here they get a short card that jumps there.
+      h+=`<div class="sec" style="--sc:var(--c-wait)">👤 ${hfEsc(n)} is buying<span class="n">${theirs.length}</span></div>`+theirs.map(r=>r.assignedToMe?hfSharedCard(r,n):reqCard(r)).join('');
     });
   } else h+=hfSection('🛒 Approved, to buy',rs.filter(r=>r.status==='approved').sort(byPrio));
   if(lead) h+=hfSection('⏳ Older requests with approvers',rs.filter(r=>r.status==='waiting approval').sort(byPrio));
   return (h||`<div class="empty">🎉 Nothing to buy right now.</div>`)+refreshBtn();
+}
+function hfSharedCard(r,n){
+  const its=r.items.filter(x=>x.buyer===n&&!x.no&&!x.held);
+  const left=its.filter(x=>!x.done).length;
+  return `<div class="req s-approved shared" data-jump="${hfEsc(r.ref)}" role="button" tabindex="0">
+    <div class="top"><div class="it">${its.length?hfEsc(its.map(x=>x.n+(x.q?' × '+x.q:'')).join(', ').slice(0,90)):hfEsc(r.item)}<div class="meta" style="font-weight:400">${left?left+' of '+its.length+' to buy':'All bought'} · shared with you · ${hfEsc(r.ref)}</div></div><span class="pill approved">🤝 Shared</span></div>
+    <div class="tags">${r.heldItems?`<span class="tag hold">⏸️ ${r.heldItems} item${r.heldItems>1?'s':''} on hold</span>`:''}<span class="tag">📍 ${hfEsc(r.branch)}</span><span class="tag">🙂 ${hfEsc(r.requester)}</span><span class="tag">👆 Tap to open</span></div></div>`;
 }
 function heldView(){
   const rs=(S.data.requests||[]).filter(r=>r.hold||r.heldOnly).sort(byPrio);
@@ -506,6 +517,7 @@ function refreshBtn(){return `<button class="btn block" id="refresh" type="butto
 
 /* ---------- events ---------- */
 function bindMain(){
+  document.querySelectorAll('[data-jump]').forEach(el=>el.onclick=()=>{const ref=el.dataset.jump;S.open=ref;S.panel=null;hfRender();hfSeen(ref);const t=document.querySelector(`.req[data-ref="${ref}"]`);if(t)t.scrollIntoView({block:'start',behavior:'smooth'})});
   document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{S.tab=b.dataset.tab;S.open=null;S.panel=null;hfRender();window.scrollTo(0,0)});
   const ah=document.getElementById('addhome'); if(ah) ah.onclick=()=>{try{tg.addToHomeScreen()}catch(_){}};
   const rf=document.getElementById('refresh'); if(rf) rf.onclick=()=>hfRun({action:'init'});

@@ -6,7 +6,7 @@
 <title>Happy Fish Purchasing</title>
 <script>
 /* Safety net (old-style JavaScript so it runs on any phone): shows what went wrong instead of loading forever. */
-var HF_VERSION='26';
+var HF_VERSION='27';
 var HF_STEP='starting';
 var HF_ERRORS=[];
 window.onerror=function(m,src,line){HF_ERRORS.push(String(m)+(line?' (line '+line+')':''));};
@@ -122,6 +122,7 @@ textarea.i{min-height:76px;resize:vertical}
 .btn.hold{background:#fdf0d5;color:#8a5a0b}
 .req.shared{cursor:pointer;border-style:dashed}
 .who.stw{color:var(--c-purchased);font-weight:650}
+.tochips{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}.tochip{border:1.5px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:7px 12px;font:inherit;font-size:14px;font-weight:600;cursor:pointer}.tochip small{color:var(--muted);font-weight:500}.tochip.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--card));color:var(--accent)}
 .iundo{flex:none;border:1px solid var(--line,#d9e2e7);background:var(--card);color:var(--muted);border-radius:999px;font-size:12px;font-weight:650;padding:4px 9px;margin-left:6px;cursor:pointer}
 .btn.branch{background:color-mix(in srgb,var(--c-branch) 13%,var(--card));color:var(--c-branch)}
 .tag.msg{background:#e5484d;color:#fff;animation:hfpulse 1.6s ease-in-out 3}
@@ -399,6 +400,7 @@ let h=`<div class="det" data-stop="1">${ilist}<dl>
   </dl>${r.hold?`<div class="holdbox">⏸️ <b>On hold</b>${r.hold.reason?': '+hfEsc(r.hold.reason):''}<div class="meta">${hfEsc(r.hold.by)} · ${hfEsc(r.hold.when)}</div></div>`:''}${(r.msgs||[]).length?`<div class="thread"><div class="th">💬 Messages</div>${r.msgs.map(m=>`<div class="bub ${m.mine?'me':''} ${m.note?'note':''} ${m.status?'stat':''}"><div class="bn">${m.mine?'You':hfEsc(m.name)}${m.note?' · update':m.status?' · status':''} · ${hfEsc(m.when)}</div>${hfEsc(m.text)}</div>`).join('')}${r.can.message&&!(S.panel&&S.panel.what==='message')?'<button class="btn reply" data-act="message" data-panel="1" data-stop type="button">↩️ Reply</button>':''}</div>`:''}${r.notes.length?`<div class="notes">${r.notes.map(hfEsc).join('\n')}</div>`:''}`;
   if(p){
     const label={branch:'Note for the requester (optional), e.g. why, or where they can buy it',hold:'Why is it on hold? (optional, the requester will see it)',reject:'Reason (the requester will see it)',note:'Update for the requester, e.g. supplier, price, ETA',message:'Your message'}[p.what];
+    if(p.what==='message'&&p.to&&r.msgTo&&r.msgTo.length) h+=`<div class="f"><span>Send to</span><div class="tochips">${r.msgTo.map(x=>`<button type="button" class="tochip ${p.to.includes(x.id)?'on':''}" data-toggleto="${hfEsc(x.id)}">${p.to.includes(x.id)?'✓ ':''}${hfEsc(x.name)} <small>${hfEsc(x.role)}</small></button>`).join('')}</div></div>`;
     h+=`<label class="f">${label}<textarea class="i" id="ptext">${hfEsc(p.text||'')}</textarea></label>
       <div class="acts"><button class="btn ${p.what==='reject'?'bad':p.what==='branch'?'branch':'main'}" data-act="${p.what}" data-send="1" type="button" ${S.busy?'disabled':''}>${p.what==='reject'?'Not approved':p.what==='note'?'Save note':p.what==='hold'?'⏸️ Put on hold':p.what==='branch'?'🏫 Ask the branch to buy':'Send'}</button><button class="btn" data-cancelpanel="1" type="button">Back</button></div>`;
   } else {
@@ -567,12 +569,14 @@ function bindMain(){
     if(d&&!d.error){S.editOn=null;S.edit=null;hfRender()}
   };
   document.querySelectorAll('[data-cancelpanel]').forEach(b=>b.onclick=()=>{S.panel=null;hfRender()});
+  document.querySelectorAll('[data-toggleto]').forEach(b=>b.onclick=e=>{e.stopPropagation();const id=b.dataset.toggleto,t=S.panel.to;const i=t.indexOf(id);if(i>=0)t.splice(i,1);else t.push(id);hfRender()});
   const pt=document.getElementById('ptext'); if(pt){pt.addEventListener('input',e=>S.panel.text=e.target.value);pt.focus()}
   document.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>{
     const ref=S.open, what=b.dataset.act;
-    if(b.dataset.panel){S.panel={ref,what,text:''};hfRender();return}
+    if(b.dataset.panel){S.panel={ref,what,text:''};if(what==='message'){const r=(S.data.requests||[]).find(x=>x.ref===ref);if(r&&r.msgTo&&r.msgTo.length)S.panel.to=(r.msgDef||[]).slice()}hfRender();return}
     const text=b.dataset.target?b.dataset.target:(b.dataset.send?(S.panel&&S.panel.text||'').trim():'');
     if(b.dataset.send&&what!=='reject'&&what!=='hold'&&what!=='branch'&&!text){hfToast('Type something first.',true);return}
+    if(what==='message'&&b.dataset.send&&S.panel&&S.panel.to){if(!S.panel.to.length){hfToast('Tick who should get the message.',true);return}hfRun({action:'act',ref,what:'messageto',text:JSON.stringify({text,to:S.panel.to})}).then(d=>{if(d&&!d.error){S.panel=null;hfRender()}});return}
     const go=()=>hfRun({action:'act',ref,what,text}).then(d=>{if(d&&!d.error){S.panel=null;hfRender()}});
         if(what==='cancel'){confirmThen('Cancel this request?',go)}else if(what==='stock'){confirmThen('Send this from office stock instead of buying? The requester will be told.',go)}else if(what==='buyfirst'){confirmThen('Buy this before it is approved? The requester and the lead purchaser will be told.',go)}else if(what==='undo'){confirmThen(r0Label()+'?',go)}else go();
 });

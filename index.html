@@ -382,7 +382,7 @@ const right=rv?`<select class="dec" data-dec="${i}" aria-label="Decision for ${h
             :(it.stock?'<span class="who stw">from office stock</span>':it.branch?'<span class="who brw">branch buys</span>':it.no?'<span class="who">not approved</span>':it.held?'<span class="who heldw">on hold</span>':(it.buyer?`<span class="who">👤 ${it.mine?'You':hfEsc(String(it.buyer).split(' ')[0])}</span>`:''));
     return `<div class="irow ${it.done?'done':''} ${it.no&&!it.branch?'no':''} ${it.branch?'bri':''} ${it.held?'heldi':''}">${rv?`<span>${it.stock?'📦':it.branch?'🏫':it.no?'❌':it.held?'⏸️':'▫️'}</span>`:mark}<span class="iname">${hfEsc(it.n)}${it.q?` <span class="meta">× ${hfEsc(it.q)}</span>`:''}${mixedCat&&it.c?`<span class="icat">${hfEsc(it.c)}</span>`:''}</span>${right}${!rv&&it.undo&&!(it.canTick&&it.done)?`<button type="button" class="iundo" data-iundo="${i}" aria-label="Undo ${hfEsc(it.n)}: ${hfEsc(it.undo)}">↩️ Undo</button>`:''}</div>`;
   }).join('')}${rv?`<div class="acts"><button class="btn good" id="savedec" type="button" ${S.busy?'disabled':''}>✔️ ${rv.after?'Save changes':'Save decisions'}</button>${rv.after?'<button class="btn" id="closedec" type="button">Back</button>':''}</div><div class="hint">${S.data.team?'Choose who buys each item, 📦 if we have it in office stock, ⏸️ to hold it for now, 🏫 if the branch should buy it, or ❌ if it is not approved.':'Choose ✅, 📦 stock, ⏸️ hold, 🏫 branch buys or ❌ for each item.'} The requester is told which items were approved.</div>`:''}${c.tick&&!rv?'<div class="hint">Tick each item when you buy it. When every approved item is ticked, the request is marked purchased.</div>':''}</div>`:'';
-h=`<div class="det" data-stop="1">${ilist}<dl>
+let h=`<div class="det" data-stop="1">${ilist}<dl>
     <dt>Request no.</dt><dd class="ref">${hfEsc(r.ref)}</dd>
     <dt>Category</dt><dd>${hfEsc(r.category)}</dd>
     ${r.forName?`<dt>For</dt><dd>👑 ${hfEsc(r.forName)}</dd>`:''}
@@ -575,7 +575,7 @@ function bindMain(){
     if(b.dataset.send&&what!=='reject'&&what!=='hold'&&what!=='branch'&&!text){hfToast('Type something first.',true);return}
     const go=()=>hfRun({action:'act',ref,what,text}).then(d=>{if(d&&!d.error){S.panel=null;hfRender()}});
         if(what==='cancel'){confirmThen('Cancel this request?',go)}else if(what==='stock'){confirmThen('Send this from office stock instead of buying? The requester will be told.',go)}else if(what==='buyfirst'){confirmThen('Buy this before it is approved? The requester and the lead purchaser will be told.',go)}else if(what==='undo'){confirmThen(r0Label()+'?',go)}else go();
-;
+});
 }
 function hfWho(r){const a=(r.assignees&&r.assignees.length?r.assignees:[r.assignee]);return a.map(n=>n===S.data.me.name?'You':hfEsc(n)).join(' & ')}
 function r0Label(){const r=(S.data.requests||[]).find(x=>x.ref===S.open);return r?r.undoLabel:'Undo'}
